@@ -1,0 +1,58 @@
+<?php
+$dns = "mysql:host=localhost ;dbname=student_management;charset=utf8";
+require_once 'db.php';
+$message = "";
+$msg_class = "";
+{
+// 1. معالجة عملية الإدخال (عند الضغط على زر التسجيل)
+if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['register'])) {
+    // جلب البيانات وتطهيرها (Sanitization)
+    $name = trim(filter_input(INPUT_POST, 'student_name', FILTER_SANITIZE_SPECIAL_CHARS));
+    $email = filter_input(INPUT_POST, 'email', FILTER_VALIDATE_EMAIL);
+    $student_number = trim($_POST['student_number']);
+    $year = intval($_POST['year_of_study']);
+    $batch = trim(filter_input(INPUT_POST, 'batch_name', FILTER_SANITIZE_SPECIAL_CHARS));
+
+    // التحقق من صحة البيانات
+    if (!$name || !$email || !$student_number || !$year || !$batch) {
+        $message = "الرجاء إدخال بيانات صحيحة في جميع الحقول.";
+        $msg_class = "error";
+    } else {
+        try {
+            // استخدام Prepared Statements لمنع اختراق SQL Injection
+            $stmt = $pdo->prepare("INSERT INTO students (student_name, email, student_number, year_of_study, batch_name) VALUES (?, ?, ?, ?, ?)");
+            $stmt->execute([$name, $email, $student_number, $year, $batch]);
+            $message = "تم تسجيل الطالب بنجاح!";
+            $msg_class = "success";
+        } catch (PDOException $e) {
+            // التحقق من تكرار الإيميل أو الرقم الجامعي
+            if ($e->getCode() == 23000) {
+                $message = "خطأ: البريد الإلكتروني أو الرقم الجامعي مسجل مسبقاً!";
+                $msg_class = "error";
+            } else {
+                $message = "حدث خطأ أثناء التسجيل: " . $e->getMessage();
+                $msg_class = "error";
+            }
+        }
+    }
+}
+
+// 2. معالجة عملية الحذف (عند الضغط على رابط الحذف)
+if (isset($_GET['delete'])) {
+    $id_to_delete = intval($_GET['delete']);
+    try {
+        $stmt = $pdo->prepare("DELETE FROM students WHERE id = ?");
+        $stmt->execute([$id_to_delete]);
+        header("Location: index.php"); // إعادة توجيه لتحديث الصفحة بعد الحذف
+        exit;
+    } catch (PDOException $e) {
+        $message = "فشل حذف السجل: " . $e->getMessage();
+        $msg_class = "error";
+    }
+}
+
+// 3. جلب جميع الطلاب لعرضهم في الجدول
+$stmt = $pdo->query("SELECT * FROM students ORDER BY id DESC");
+$students = $stmt->fetchAll(PDO::FETCH_ASSOC);
+?>
+}
